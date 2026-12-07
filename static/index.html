@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SubGuard — Трекер подписок</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #08080a; --bg-elevated: #111115; --bg-card: #15151a; --bg-card-hover: #1b1b22;
+      --border: rgba(250, 204, 21, 0.14); --border-strong: rgba(250, 204, 21, 0.45);
+      --yellow: #facc15; --yellow-bright: #fde047; --yellow-dim: rgba(250, 204, 21, 0.12);
+      --text: #fafafa; --text-muted: #9ca3af; --text-soft: #6b7280;
+      --danger: #ef4444; --danger-bg: rgba(239, 68, 68, 0.12);
+      --warning: #f59e0b; --warning-bg: rgba(245, 158, 11, 0.14);
+      --success: #22c55e; --success-bg: rgba(34, 197, 94, 0.12);
+      --radius: 18px; --radius-sm: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -15%, rgba(250, 204, 21, 0.14), transparent 70%),
+        radial-gradient(circle at 90% 20%, rgba(250, 204, 21, 0.05), transparent 40%);
+      color: var(--text); min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased;
+    }
+    .container { max-width: 1240px; margin: 0 auto; padding: 24px 20px 64px; }
+
+    .header {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      padding-bottom: 24px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); margin-bottom: 28px;
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand-icon {
+      width: 46px; height: 46px; border-radius: 14px; flex-shrink: 0; color: #09090b;
+      background: linear-gradient(135deg, var(--yellow) 0%, #eab308 100%);
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 28px rgba(250, 204, 21, 0.32);
+    }
+    .brand-text h1 { font-size: 24px; font-weight: 900; letter-spacing: -0.03em; display: flex; align-items: center; gap: 8px; }
+    .brand-badge {
+      font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em;
+      background: var(--yellow-dim); color: var(--yellow); border: 1px solid rgba(250, 204, 21, 0.35);
+      padding: 2px 8px; border-radius: 999px;
+    }
+    .brand-text p { font-size: 13px; color: var(--text-muted); }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .rate-pill {
+      display: none; align-items: center; gap: 7px; padding: 8px 13px; border-radius: 999px;
+      background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.32);
+      color: #86efac; font-size: 12px; font-weight: 700;
+    }
+    .rate-pill.visible { display: inline-flex; }
+    .rate-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); box-shadow: 0 0 8px var(--success); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      border: none; border-radius: var(--radius-sm); font-family: inherit; font-size: 14px;
+      font-weight: 700; cursor: pointer; transition: all 0.2s ease; padding: 11px 18px;
+    }
+    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-yellow { background: linear-gradient(135deg, var(--yellow) 0%, #eab308 100%); color: #09090b; box-shadow: 0 6px 24px rgba(250, 204, 21, 0.24); }
+    .btn-yellow:hover:not(:disabled) { background: linear-gradient(135deg, var(--yellow-bright) 0%, var(--yellow) 100%); box-shadow: 0 8px 30px rgba(250, 204, 21, 0.38); transform: translateY(-1px); }
+    .btn-ghost { background: var(--bg-card); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.1); }
+    .btn-ghost:hover:not(:disabled) { border-color: var(--border-strong); color: var(--yellow); }
+    .spin { animation: spin 0.75s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+    .stat-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px 22px; position: relative; overflow: hidden; transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .stat-card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+    .stat-card::after {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, var(--yellow), transparent); opacity: 0.55;
+    }
+    .stat-card.alert-warning { border-color: rgba(245, 158, 11, 0.5); background: linear-gradient(180deg, rgba(245, 158, 11, 0.08), var(--bg-card)); }
+    .stat-card.alert-danger { border-color: rgba(239, 68, 68, 0.55); background: linear-gradient(180deg, rgba(239, 68, 68, 0.1), var(--bg-card)); }
+    .stat-card.alert-danger::after { background: linear-gradient(90deg, var(--danger), transparent); opacity: 1; }
+    .stat-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 10px; }
+    .stat-value { font-size: 28px; font-weight: 900; letter-spacing: -0.03em; color: var(--text); }
+    .stat-value.yellow { color: var(--yellow); }
+    .stat-sub { margin-top: 6px; font-size: 12px; color: var(--text-soft); }
+
+    .breakdown-box {
+      background: var(--bg-card); border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: var(--radius); padding: 16px 20px; margin-bottom: 28px; display: none;
+    }
+    .breakdown-box.visible { display: block; }
+    .breakdown-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+    .breakdown-bar { width: 100%; height: 10px; background: rgba(255, 255, 255, 0.06); border-radius: 999px; overflow: hidden; display: flex; gap: 2px; }
+    .breakdown-segment { height: 100%; min-width: 6px; transition: flex 0.35s ease; }
+    .breakdown-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+    .legend-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+
+    .section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 16px; }
+    .section-title { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
+    .section-title span.accent-bar { width: 4px; height: 20px; border-radius: 4px; background: var(--yellow); display: inline-block; }
+
+    .builder-wrapper {
+      background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 22px;
+      padding: 22px; margin-bottom: 34px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .service-dock { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px; margin-bottom: 22px; }
+    .service-pill {
+      background: var(--bg-card); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 14px;
+      padding: 12px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+      cursor: pointer; transition: all 0.2s ease; color: var(--text-muted); font-family: inherit;
+    }
+    .service-pill:hover { background: var(--bg-card-hover); border-color: rgba(250, 204, 21, 0.35); color: var(--text); transform: translateY(-2px); }
+    .service-pill.active { background: rgba(250, 204, 21, 0.09); border-color: var(--yellow); color: var(--yellow); box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.25), 0 8px 20px rgba(250, 204, 21, 0.1); }
+    .service-pill .pill-logo { width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; }
+    .service-pill .pill-logo svg { width: 38px; height: 38px; display: block; }
+    .service-pill .pill-name { font-size: 12px; font-weight: 700; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+    .configurator { display: grid; grid-template-columns: 320px 1fr; gap: 24px; align-items: stretch; }
+    .hero-showcase {
+      background: linear-gradient(160deg, #17171d 0%, #0d0d10 100%); border: 1px solid rgba(250, 204, 21, 0.2);
+      border-radius: 18px; padding: 28px 22px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; position: relative; overflow: hidden;
+    }
+    .hero-glow { position: absolute; width: 220px; height: 220px; border-radius: 50%; filter: blur(60px); opacity: 0.24; pointer-events: none; transition: background 0.35s ease; }
+    .hero-logo-box {
+      width: 132px; height: 132px; border-radius: 30px; background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1); display: flex; align-items: center; justify-content: center;
+      margin-bottom: 18px; position: relative; z-index: 1; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5); transition: transform 0.3s ease;
+    }
+    .hero-logo-box:hover { transform: scale(1.04); }
+    .hero-logo-box svg { width: 96px; height: 96px; display: block; }
+    .hero-service-title { font-size: 24px; font-weight: 900; letter-spacing: -0.02em; color: var(--text); position: relative; z-index: 1; margin-bottom: 4px; word-break: break-word; }
+    .hero-service-sub { font-size: 13px; color: var(--text-muted); position: relative; z-index: 1; margin-bottom: 18px; }
+    .hero-price-pill {
+      position: relative; z-index: 1; background: var(--yellow-dim); border: 1px solid rgba(250, 204, 21, 0.35);
+      color: var(--yellow); font-size: 13px; font-weight: 800; padding: 8px 16px; border-radius: 999px;
+    }
+
+    .form-panel { display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+    .field-label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 8px; }
+    .plans-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+    .plan-option {
+      background: var(--bg-card); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 14px;
+      padding: 14px 16px; cursor: pointer; transition: all 0.2s ease; display: flex;
+      align-items: center; justify-content: space-between; gap: 10px; text-align: left; color: var(--text); font-family: inherit;
+    }
+    .plan-option:hover { border-color: rgba(250, 204, 21, 0.4); background: var(--bg-card-hover); }
+    .plan-option.active { background: rgba(250, 204, 21, 0.1); border-color: var(--yellow); box-shadow: inset 0 0 0 1px rgba(250, 204, 21, 0.25); }
+    .plan-name { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+    .plan-meta { font-size: 12px; color: var(--text-muted); }
+    .plan-price { font-size: 16px; font-weight: 900; color: var(--yellow); white-space: nowrap; }
+
+    .quick-presets { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+    .preset-chip {
+      background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.1); color: var(--text-muted);
+      font-family: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; transition: all 0.15s ease;
+    }
+    .preset-chip:hover { border-color: var(--yellow); color: var(--yellow); background: var(--yellow-dim); }
+
+    .inputs-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .inputs-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .input-control {
+      width: 100%; background: #0c0c0f; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px;
+      padding: 12px 14px; color: var(--text); font-family: inherit; font-size: 14px; font-weight: 600; outline: none; transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .input-control:focus { border-color: var(--yellow); box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.15); }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1) sepia(1) saturate(5) hue-rotate(15deg); cursor: pointer; }
+
+    .months-pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .month-btn {
+      background: #0c0c0f; border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text-muted);
+      border-radius: 10px; padding: 11px 6px; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.2s ease;
+    }
+    .month-btn:hover { border-color: rgba(250, 204, 21, 0.45); color: var(--text); }
+    .month-btn.active { background: var(--yellow); border-color: var(--yellow); color: #09090b; }
+
+    .submit-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+    .next-date-hint { font-size: 13px; color: var(--text-muted); }
+    .next-date-hint strong { color: var(--yellow); }
+
+    .controls-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .filter-tabs { display: flex; background: var(--bg-card); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 4px; gap: 4px; }
+    .filter-tab {
+      background: transparent; border: none; color: var(--text-muted); font-family: inherit; font-size: 13px;
+      font-weight: 700; padding: 7px 12px; border-radius: 8px; cursor: pointer; transition: all 0.2s ease;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .filter-tab .tab-count { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); }
+    .filter-tab.active { background: var(--yellow); color: #09090b; }
+    .filter-tab.active .tab-count { background: rgba(9, 9, 11, 0.16); }
+
+    .sort-select, .search-input {
+      background: var(--bg-card); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 12px;
+      padding: 9px 14px; color: var(--text); font-family: inherit; font-size: 13px; font-weight: 600; outline: none; transition: border-color 0.2s ease;
+    }
+    .search-input { width: 210px; }
+    .sort-select:focus, .search-input:focus { border-color: var(--yellow); }
+
+    .subs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+    .sub-card {
+      background: var(--bg-card); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius);
+      padding: 20px; display: flex; flex-direction: column; gap: 16px; transition: all 0.2s ease;
+    }
+    .sub-card:hover { border-color: var(--border-strong); transform: translateY(-2px); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35); }
+    .sub-card.hiked { border-color: rgba(239, 68, 68, 0.55); box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.2); }
+    .sub-card.urgent { border-color: rgba(245, 158, 11, 0.5); }
+    .sub-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .sub-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .sub-logo {
+      width: 52px; height: 52px; border-radius: 15px; background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08); display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .sub-logo svg { width: 34px; height: 34px; display: block; }
+    .sub-title { font-size: 16px; font-weight: 800; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sub-plan { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+    .btn-delete {
+      background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); color: var(--text-soft);
+      width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; transition: all 0.2s ease; flex-shrink: 0;
+    }
+    .btn-delete:hover:not(:disabled) { background: var(--danger-bg); border-color: rgba(239, 68, 68, 0.45); color: var(--danger); }
+    .btn-delete:disabled { opacity: 0.45; cursor: not-allowed; }
+    .sub-middle { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+    .sub-price-main { font-size: 22px; font-weight: 900; color: var(--yellow); letter-spacing: -0.02em; }
+    .sub-price-per { font-size: 12px; color: var(--text-soft); margin-top: 2px; }
+    .days-badge { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+    .days-pill { font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; }
+    .days-pill.ok { background: var(--success-bg); color: var(--success); border: 1px solid rgba(34, 197, 94, 0.28); }
+    .days-pill.soon { background: var(--warning-bg); color: var(--warning); border: 1px solid rgba(245, 158, 11, 0.35); }
+    .days-pill.overdue { background: var(--danger-bg); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.35); }
+    .days-date { font-size: 11px; color: var(--text-soft); }
+
+    .hike-box {
+      background: var(--danger-bg); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 12px;
+      padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .hike-info { font-size: 12px; line-height: 1.4; }
+    .hike-info strong { color: #fca5a5; display: block; font-size: 13px; }
+    .btn-accept { background: var(--danger); color: #fff; border: none; border-radius: 8px; padding: 8px 12px; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s ease; }
+    .btn-accept:hover:not(:disabled) { background: #dc2626; }
+    .btn-accept:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .empty-state { grid-column: 1 / -1; background: var(--bg-card); border: 1px dashed rgba(250, 204, 21, 0.25); border-radius: var(--radius); padding: 46px 24px; text-align: center; }
+    .empty-state h3 { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+    .empty-state p { font-size: 14px; color: var(--text-muted); }
+
+    .toast-container { position: fixed; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 10px; z-index: 1000; max-width: calc(100vw - 48px); }
+    .toast {
+      background: #141418; border: 1px solid var(--yellow); color: var(--text); padding: 13px 18px;
+      border-radius: 14px; font-size: 13px; font-weight: 600; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
+      display: flex; align-items: center; gap: 10px; animation: slideIn 0.25s ease;
+    }
+    .toast.danger { border-color: var(--danger); }
+    @keyframes slideIn { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+    @media (max-width: 960px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .configurator, .inputs-row { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 540px) {
+      .stats-grid, .subs-grid, .inputs-row-2 { grid-template-columns: 1fr; }
+      .search-input, .sort-select { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>SubGuard <span class="brand-badge">PRO</span></h1>
+          <p>Контроль подписок, сроков списания и роста цен</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="rate-pill" id="ratePill"><span class="rate-dot"></span><span id="rateText">1 USD = — ₸</span></div>
+        <button class="btn btn-ghost" id="btnRefresh">
+          <svg id="refreshIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>
+          </svg>
+          Обновить
+        </button>
+        <button class="btn btn-yellow" id="btnCheckPrices">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>
+          </svg>
+          Проверить цены
+        </button>
+      </div>
+    </header>
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Траты в месяц</div>
+        <div class="stat-value yellow" id="statMonthly">0 ₸</div>
+        <div class="stat-sub" id="statActiveCount">Активных подписок: 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Прогноз за год</div>
+        <div class="stat-value" id="statYearly">0 ₸</div>
+        <div class="stat-sub">При текущих тарифах</div>
+      </div>
+      <div class="stat-card" id="cardUrgent">
+        <div class="stat-label">Скоро списание</div>
+        <div class="stat-value" id="statUrgent">0</div>
+        <div class="stat-sub">Осталось 3 дня или меньше</div>
+      </div>
+      <div class="stat-card" id="cardHiked">
+        <div class="stat-label">Подорожали</div>
+        <div class="stat-value" id="statHiked">0</div>
+        <div class="stat-sub">Отклонение от рынка</div>
+      </div>
+    </section>
+
+    <section class="breakdown-box" id="breakdownBox">
+      <div class="breakdown-header">
+        <span>Распределение месячного бюджета по сервисам</span>
+        <span id="breakdownTotalLabel" style="color: var(--yellow);"></span>
+      </div>
+      <div class="breakdown-bar" id="breakdownBar"></div>
+      <div class="breakdown-legend" id="breakdownLegend"></div>
+    </section>
+
+    <div class="section-head"><h2 class="section-title"><span class="accent-bar"></span>Добавить подписку</h2></div>
+
+    <section class="builder-wrapper">
+      <div class="service-dock" id="serviceDock"></div>
+      <div class="configurator">
+        <div class="hero-showcase">
+          <div class="hero-glow" id="heroGlow"></div>
+          <div class="hero-logo-box" id="heroLogoBox"></div>
+          <div class="hero-service-title" id="heroTitle">Яндекс Плюс</div>
+          <div class="hero-service-sub" id="heroSub">Выберите подходящий тариф справа</div>
+          <div class="hero-price-pill" id="heroPricePill">0 ₸ / мес</div>
+        </div>
+
+        <form class="form-panel" id="subForm">
+          <div id="catalogPlansBlock">
+            <label class="field-label">Выберите тариф</label>
+            <div class="plans-grid" id="plansGrid"></div>
+          </div>
+
+          <div id="customInputsBlock" style="display: none;">
+            <label class="field-label">Быстрый выбор популярного сервиса</label>
+            <div class="quick-presets" id="quickPresets">
+              <button type="button" class="preset-chip" data-service="ChatGPT Plus" data-plan="Plus" data-price="8500">ChatGPT Plus</button>
+              <button type="button" class="preset-chip" data-service="Netflix" data-plan="Standard" data-price="6500">Netflix</button>
+              <button type="button" class="preset-chip" data-service="Discord Nitro" data-plan="Nitro" data-price="4200">Discord Nitro</button>
+              <button type="button" class="preset-chip" data-service="Cursor" data-plan="Pro" data-price="9000">Cursor Pro</button>
+              <button type="button" class="preset-chip" data-service="Apple Music" data-plan="Индивидуальный" data-price="2500">Apple Music</button>
+              <button type="button" class="preset-chip" data-service="PS Plus" data-plan="Essential" data-price="4500">PS Plus</button>
+            </div>
+            <div class="inputs-row-2">
+              <div>
+                <label class="field-label" for="customServiceInput">Название сервиса</label>
+                <input type="text" id="customServiceInput" class="input-control" maxlength="80" placeholder="Например: GPT Plus, Netflix..." />
+              </div>
+              <div>
+                <label class="field-label" for="customPlanInput">Название тарифа</label>
+                <input type="text" id="customPlanInput" class="input-control" maxlength="80" placeholder="Например: Plus / Pro / Basic" />
+              </div>
+            </div>
+          </div>
+
+          <div class="inputs-row">
+            <div>
+              <label class="field-label" for="priceInput">Стоимость в месяц (₸)</label>
+              <input type="number" id="priceInput" class="input-control" min="1" step="any" required placeholder="1490" />
+            </div>
+            <div>
+              <label class="field-label">Срок оплаты</label>
+              <div class="months-pills" id="monthsPills">
+                <button type="button" class="month-btn active" data-months="1">1 мес</button>
+                <button type="button" class="month-btn" data-months="3">3 мес</button>
+                <button type="button" class="month-btn" data-months="6">6 мес</button>
+                <button type="button" class="month-btn" data-months="12">12 мес</button>
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="startDateInput">Дата подключения</label>
+              <input type="date" id="startDateInput" class="input-control" required />
+            </div>
+          </div>
+
+          <div class="submit-row">
+            <div class="next-date-hint">
+              Следующее списание: <strong id="nextDatePreview">—</strong>
+              <span> · Итого: <strong id="totalPayPreview">0 ₸</strong></span>
+            </div>
+            <button type="submit" class="btn btn-yellow" id="btnSubmit">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              Добавить подписку
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <h2 class="section-title"><span class="accent-bar"></span>Мои подписки</h2>
+      <div class="controls-bar">
+        <div class="filter-tabs" id="filterTabs">
+          <button class="filter-tab active" data-filter="all">Все <span class="tab-count" id="countAll">0</span></button>
+          <button class="filter-tab" data-filter="urgent">Скоро <span class="tab-count" id="countUrgent">0</span></button>
+          <button class="filter-tab" data-filter="hiked">Подорожали <span class="tab-count" id="countHiked">0</span></button>
+        </div>
+        <select class="sort-select" id="sortSelect">
+          <option value="date">Ближайшее списание</option>
+          <option value="price_desc">Сначала дорогие</option>
+          <option value="price_asc">Сначала дешёвые</option>
+        </select>
+        <input type="text" class="search-input" id="searchInput" placeholder="Поиск (Esc — очистить)..." />
+      </div>
+    </div>
+
+    <section class="subs-grid" id="subsGrid"></section>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    let svgUidCounter = 0;
+    function uniqueSvg(rawSvg) {
+      const uid = ++svgUidCounter;
+      const ids = [];
+      let out = rawSvg.replace(/id="([^"]+)"/g, (_, id) => { ids.push(id); return `id="${id}_${uid}"`; });
+      for (const id of ids) out = out.split(`url(#${id})`).join(`url(#${id}_${uid})`);
+      return out;
+    }
+
+    const BRANDS = {
+      yandex: {
+        displayName: 'Яндекс Плюс', subtitle: 'Музыка, Кинопоиск и кешбэк баллами', color: '#eb469f',
+        svg: `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ypGradMain" x1="10" y1="10" x2="90" y2="90" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#FF5C4D"/><stop offset="35%" stop-color="#EB469F"/><stop offset="70%" stop-color="#8341EF"/><stop offset="100%" stop-color="#3F68F9"/></linearGradient></defs><circle cx="50" cy="50" r="46" fill="url(#ypGradMain)"/><path d="M50 24C53.866 24 57 27.134 57 31V43H69C72.866 43 76 46.134 76 50C76 53.866 72.866 57 69 57H57V69C57 72.866 53.866 76 50 76C46.134 76 43 72.866 43 69V57H31C27.134 57 24 53.866 24 50C24 46.134 27.134 43 31 43H43V31C43 27.134 46.134 24 50 24Z" fill="#FFFFFF"/></svg>`
+      },
+      telegram: {
+        displayName: 'Telegram Premium', subtitle: 'Ускорение, сторис и расширенные лимиты', color: '#26A5E4',
+        svg: `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="tgGrad" x1="15" y1="10" x2="85" y2="90" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#37AEE2"/><stop offset="100%" stop-color="#1E96C8"/></linearGradient></defs><circle cx="50" cy="50" r="46" fill="url(#tgGrad)"/><path d="M72.6 29.8L64.1 69.8C63.5 72.6 61.8 73.3 59.4 72L46.4 62.4L40.1 68.5C39.4 69.2 38.8 69.8 37.5 69.8L38.4 56.5L62.6 34.7C63.7 33.7 62.4 33.2 61 34.1L31.1 52.9L18.2 48.9C15.4 48 15.3 46.1 18.8 44.7L69.2 25.3C71.5 24.4 73.6 25.9 72.6 29.8Z" fill="#FFFFFF"/></svg>`
+      },
+      spotify: {
+        displayName: 'Spotify', subtitle: 'Музыка без рекламы и офлайн-режим', color: '#1DB954',
+        svg: `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="50" cy="50" r="46" fill="#1DB954"/><path d="M71.5 44.2C58.6 36.5 37.3 35.8 25 39.5C23 40.1 20.9 39 20.3 37C19.7 35 20.8 32.9 22.8 32.3C36.9 28 60.4 28.8 75.3 37.7C77.1 38.8 77.7 41.1 76.6 42.9C75.5 44.6 73.3 45.2 71.5 44.2ZM70.9 56.4C70 57.9 68.1 58.3 66.6 57.4C55.8 50.8 39.4 48.9 26.7 52.7C25 53.2 23.2 52.3 22.7 50.6C22.2 48.9 23.1 47.1 24.8 46.6C39.3 42.2 57.4 44.3 69.9 52C71.3 52.9 71.8 54.9 70.9 56.4ZM66.1 68.1C65.4 69.3 63.8 69.7 62.6 69C53.2 63.2 41.3 61.9 27.3 65.1C26 65.4 24.7 64.6 24.4 63.3C24.1 62 24.9 60.7 26.2 60.4C41.5 56.9 54.6 58.4 65.2 64.8C66.4 65.5 66.8 67 66.1 68.1Z" fill="#0A0A0C"/></svg>`
+      },
+      youtube: {
+        displayName: 'YouTube Premium', subtitle: 'Видео без рекламы, фон и YouTube Music', color: '#FF0000',
+        svg: `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="18" width="88" height="64" rx="20" fill="#FF0000"/><path d="M41 36L67 50L41 64V36Z" fill="#FFFFFF"/></svg>`
+      },
+      icloud: {
+        displayName: 'iCloud+', subtitle: 'Облачное хранилище Apple и приватность', color: '#3693F3',
+        svg: `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="icGrad" x1="20" y1="20" x2="80" y2="85" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#60C3FF"/><stop offset="100%" stop-color="#2563EB"/></linearGradient></defs><rect x="6" y="6" width="88" height="88" rx="24" fill="url(#icGrad)"/><path d="M72 68H31C23.8 68 18 62.2 18 55C18 48.6 22.6 43.3 28.7 42.2C30.8 33.5 38.6 27 48 27C58.3 27 66.8 34.8 67.8 44.8C75.3 45.6 81 51.9 81 59.5C81 64.2 77 68 72 68Z" fill="#FFFFFF"/></svg>`
+      },
+      faceit: {
+        displayName: 'Faceit', subtitle: 'Соревновательный матчмейкинг CS2 и миссии', color: '#FF5500',
+        svg: `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="88" height="88" rx="22" fill="#18181B" stroke="#FF5500" stroke-width="4"/><path d="M78 24.5C78 23.6 76.9 23.2 76.3 23.9L52.6 50H23.2C22.2 50 21.8 51.3 22.7 51.8L76.1 76.2C77 76.6 78 75.9 78 74.9V24.5Z" fill="#FF5500"/></svg>`
+      },
+      custom: {
+        displayName: 'Свой сервис', subtitle: 'GPT Plus, Netflix, Discord и любые другие подписки', color: '#FACC15',
+        svg: `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="88" height="88" rx="24" fill="#FACC15"/><path d="M50 28V72M28 50H72" stroke="#09090B" stroke-width="10" stroke-linecap="round"/></svg>`
+      }
+    };
+
+    const CUSTOM_PALETTE = ['#10B981', '#8B5CF6', '#F97316', '#06B6D4', '#EC4899', '#3B82F6', '#84CC16', '#EAB308'];
+    const state = {
+      catalog: [], subscriptions: [],
+      stats: { monthly_total: 0, yearly_total: 0, urgent_count: 0, hiked_count: 0 },
+      selectedKey: null, selectedPlan: null, selectedMonths: 1,
+      activeFilter: 'all', sortBy: 'date', searchQuery: ''
+    };
+
+    const fmtNum = (n) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(Number(n) || 0);
+    const fmtMoney = (n) => fmtNum(n) + ' ₸';
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function getCustomAccentColor(name) {
+      const clean = String(name || '').trim().toLowerCase();
+      if (!clean) return '#FACC15';
+      let hash = 0;
+      for (let i = 0; i < clean.length; i++) { hash = ((hash << 5) - hash) + clean.charCodeAt(i); hash |= 0; }
+      return CUSTOM_PALETTE[Math.abs(hash) % CUSTOM_PALETTE.length];
+    }
+
+    function makeMonogramSvg(name, color = '#FACC15') {
+      const words = String(name || 'S').trim().split(/\s+/).filter(Boolean);
+      const initials = words.length >= 2 ? (words[0][0] + words[1][0]).toUpperCase() : (words[0] || 'S').slice(0, 2).toUpperCase();
+      return `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="6" y="6" width="88" height="88" rx="22" fill="#18181B" stroke="${color}" stroke-width="4"/><text x="50" y="61" text-anchor="middle" fill="${color}" font-family="Inter, sans-serif" font-size="34" font-weight="900">${escapeHtml(initials)}</text></svg>`;
+    }
+
+    function getBrand(iconName, fallbackName, forCard = false) {
+      if (iconName !== 'custom' && BRANDS[iconName]) return { ...BRANDS[iconName], svg: uniqueSvg(BRANDS[iconName].svg) };
+      const accent = fallbackName ? getCustomAccentColor(fallbackName) : '#FACC15';
+      return { displayName: fallbackName || 'Свой сервис', subtitle: BRANDS.custom.subtitle, color: accent, svg: forCard ? makeMonogramSvg(fallbackName, accent) : BRANDS.custom.svg };
+    }
+
+    function getPlanBaseMonths(plan) {
+      const lower = (plan?.plan_name || '').toLowerCase();
+      if (lower.includes('12')) return 12;
+      if (lower.includes('6')) return 6;
+      if (lower.includes('3')) return 3;
+      return 1;
+    }
+
+    function getPlanMonthlyPrice(plan) {
+      const baseMonths = getPlanBaseMonths(plan);
+      const basePrice = Number(plan.current_price) || 0;
+      return baseMonths === 1 ? basePrice : Math.round((basePrice / baseMonths) * 100) / 100;
+    }
+
+    // Умножение месячной цены на количество месяцев (без деления!)
+    function getTotalPrice() {
+      const monthly = Number(document.getElementById('priceInput').value) || 0;
+      if (state.selectedPlan) {
+        const baseMonths = getPlanBaseMonths(state.selectedPlan);
+        const baseMonthly = getPlanMonthlyPrice(state.selectedPlan);
+        if (state.selectedMonths === baseMonths && Math.abs(monthly - baseMonthly) < 0.01) {
+          return Number(state.selectedPlan.current_price);
+        }
+      }
+      return Math.round(monthly * state.selectedMonths * 100) / 100;
+    }
+
+    // Точное прибавление календарных месяцев (17.12.2067 + 1 мес -> 17.01.2068)
+    function addCalendarMonths(baseDate, months) {
+      const target = new Date(baseDate.getFullYear(), baseDate.getMonth() + months, 1);
+      const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+      target.setDate(Math.min(baseDate.getDate(), lastDay));
+      return target;
+    }
+
+    function formatDateRu(isoStr) {
+      if (!isoStr) return '—';
+      const p = String(isoStr).slice(0, 10).split('-');
+      return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : String(isoStr);
+    }
+
+    function getTodayIso() {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    }
+
+    function pluralDays(n) {
+      const abs = Math.abs(n) % 100, last = abs % 10;
+      if (abs > 10 && abs < 20) return 'дней';
+      if (last === 1) return 'день';
+      if (last >= 2 && last <= 4) return 'дня';
+      return 'дней';
+    }
+
+    function showToast(message, type = 'info') {
+      const el = document.createElement('div');
+      el.className = `toast ${type === 'danger' ? 'danger' : ''}`;
+      el.innerHTML = `<span style="color:${type === 'danger' ? 'var(--danger)' : 'var(--yellow)'};font-size:16px;">●</span><span>${escapeHtml(message)}</span>`;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(10px)'; el.style.transition = 'all 0.25s ease'; setTimeout(() => el.remove(), 250); }, 3600);
+    }
+
+    function getGroupedCatalog() {
+      const map = new Map();
+      for (const item of state.catalog) {
+        if (item.icon_name === 'custom_price') continue;
+        const key = item.icon_name || item.service_name;
+        if (!map.has(key)) map.set(key, { key, icon_name: item.icon_name, service_name: item.service_name, plans: [] });
+        map.get(key).plans.push(item);
+      }
+      return Array.from(map.values());
+    }
+
+    async function loadDashboard(syncSelectedPrice = false) {
+      try {
+        const res = await fetch('/api/dashboard');
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+
+        state.catalog = data.catalog || [];
+        state.subscriptions = data.subscriptions || [];
+        state.stats = data.stats || { monthly_total: 0, yearly_total: 0, urgent_count: 0, hiked_count: 0 };
+
+        const groups = getGroupedCatalog();
+        if (!state.selectedKey || (state.selectedKey !== 'custom' && !groups.some(g => g.key === state.selectedKey))) {
+          state.selectedKey = groups.length ? groups[0].key : 'custom';
+        }
+
+        if (state.selectedPlan) {
+          const fresh = state.catalog.find(c => c.id === state.selectedPlan.id);
+          if (fresh) {
+            state.selectedPlan = fresh;
+            if (syncSelectedPrice) document.getElementById('priceInput').value = getPlanMonthlyPrice(fresh);
+          }
+        }
+
+        renderStats(); renderFilterCounts(); renderBreakdown();
+        renderServiceDock(); renderConfigurator(); renderSubscriptions();
+      } catch (err) {
+        console.error(err);
+        showToast('Не удалось загрузить данные с сервера', 'danger');
+      }
+    }
+
+    function renderStats() {
+      const { monthly_total, yearly_total, urgent_count, hiked_count } = state.stats;
+      document.getElementById('statMonthly').textContent = fmtMoney(monthly_total);
+      document.getElementById('statYearly').textContent = fmtMoney(yearly_total);
+      document.getElementById('statActiveCount').textContent = `Активных подписок: ${state.subscriptions.length}`;
+      document.getElementById('statUrgent').textContent = urgent_count;
+      document.getElementById('statHiked').textContent = hiked_count;
+      document.getElementById('cardUrgent').classList.toggle('alert-warning', urgent_count > 0);
+      document.getElementById('cardHiked').classList.toggle('alert-danger', hiked_count > 0);
+    }
+
+    function renderFilterCounts() {
+      document.getElementById('countAll').textContent = state.subscriptions.length;
+      document.getElementById('countUrgent').textContent = state.subscriptions.filter(s => s.days_left <= 3).length;
+      document.getElementById('countHiked').textContent = state.subscriptions.filter(s => s.price_hiked).length;
+    }
+
+    function renderBreakdown() {
+      const box = document.getElementById('breakdownBox');
+      if (!state.subscriptions.length || state.stats.monthly_total <= 0) { box.classList.remove('visible'); return; }
+      box.classList.add('visible');
+      document.getElementById('breakdownTotalLabel').textContent = fmtMoney(state.stats.monthly_total) + ' / мес';
+
+      const totals = new Map();
+      for (const s of state.subscriptions) {
+        const brand = getBrand(s.icon_name, s.service_name, true);
+        const label = s.icon_name === 'yandex' ? 'Яндекс Плюс' : s.service_name;
+        const monthly = Number(s.user_price) / Math.max(1, Number(s.months));
+        const prev = totals.get(label) || { label, amount: 0, color: brand.color };
+        prev.amount += monthly;
+        totals.set(label, prev);
+      }
+
+      const items = Array.from(totals.values()).sort((a, b) => b.amount - a.amount);
+      const sum = items.reduce((acc, i) => acc + i.amount, 0) || 1;
+      document.getElementById('breakdownBar').innerHTML = items.map(i => `<div class="breakdown-segment" style="flex:${i.amount.toFixed(2)} 1 0%;background:${i.color};" title="${escapeHtml(i.label)}: ${fmtMoney(i.amount)}"></div>`).join('');
+      document.getElementById('breakdownLegend').innerHTML = items.map(i => `<div class="legend-item"><span class="legend-dot" style="background:${i.color};"></span><span><strong style="color:var(--text);">${escapeHtml(i.label)}</strong> · ${Math.max(1, Math.round((i.amount / sum) * 100))}%</span></div>`).join('');
+    }
+
+    function renderServiceDock() {
+      const dock = document.getElementById('serviceDock');
+      const groups = getGroupedCatalog();
+      const tiles = groups.map(g => {
+        const brand = getBrand(g.icon_name, g.service_name);
+        const label = g.icon_name === 'yandex' ? 'Яндекс Плюс' : g.service_name;
+        return `<button type="button" class="service-pill ${state.selectedKey === g.key ? 'active' : ''}" data-key="${escapeHtml(g.key)}"><div class="pill-logo">${brand.svg}</div><div class="pill-name">${escapeHtml(label)}</div></button>`;
+      });
+      tiles.push(`<button type="button" class="service-pill ${state.selectedKey === 'custom' ? 'active' : ''}" data-key="custom"><div class="pill-logo">${BRANDS.custom.svg}</div><div class="pill-name">Свой сервис</div></button>`);
+      dock.innerHTML = tiles.join('');
+
+      dock.querySelectorAll('.service-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const nextKey = btn.dataset.key;
+          if (state.selectedKey === nextKey) return;
+          state.selectedKey = nextKey;
+          state.selectedPlan = null;
+          if (nextKey === 'custom') { document.getElementById('priceInput').value = ''; setSelectedMonths(1); }
+          renderServiceDock(); renderConfigurator();
+        });
+      });
+    }
+
+    function renderConfigurator() {
+      const groups = getGroupedCatalog();
+      const group = groups.find(g => g.key === state.selectedKey);
+      const isCustom = state.selectedKey === 'custom' || !group;
+
+      const customTypedName = document.getElementById('customServiceInput').value.trim();
+      const brand = isCustom ? getBrand('custom', customTypedName || 'Свой сервис', Boolean(customTypedName)) : getBrand(group.icon_name, group.service_name);
+      const displayName = isCustom ? (customTypedName || 'Свой сервис') : (group.icon_name === 'yandex' ? 'Яндекс Плюс' : group.service_name);
+
+      document.getElementById('heroGlow').style.background = brand.color;
+      document.getElementById('heroLogoBox').innerHTML = brand.svg;
+      document.getElementById('heroTitle').textContent = displayName;
+      document.getElementById('heroSub').textContent = brand.subtitle;
+
+      const catalogBlock = document.getElementById('catalogPlansBlock');
+      const customBlock = document.getElementById('customInputsBlock');
+      const plansGrid = document.getElementById('plansGrid');
+
+      if (isCustom) {
+        catalogBlock.style.display = 'none'; customBlock.style.display = 'block'; state.selectedPlan = null;
+      } else {
+        catalogBlock.style.display = 'block'; customBlock.style.display = 'none';
+        if (!state.selectedPlan || !group.plans.some(p => p.id === state.selectedPlan.id)) {
+          state.selectedPlan = group.plans[0];
+          applyPlanToInputs(state.selectedPlan);
+        }
+        plansGrid.innerHTML = group.plans.map(plan => `
+          <button type="button" class="plan-option ${state.selectedPlan?.id === plan.id ? 'active' : ''}" data-plan-id="${plan.id}">
+            <div><div class="plan-name">${escapeHtml(plan.plan_name)}</div><div class="plan-meta">Актуальная цена каталога</div></div>
+            <div class="plan-price">${fmtMoney(plan.current_price)}</div>
+          </button>`).join('');
+
+        plansGrid.querySelectorAll('.plan-option').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const plan = group.plans.find(p => p.id === Number(btn.dataset.planId));
+            if (plan) { state.selectedPlan = plan; applyPlanToInputs(plan); renderConfigurator(); }
+          });
+        });
+      }
+
+      updatePricePreview();
+      updateNextDatePreview();
+    }
+
+    function applyPlanToInputs(plan) {
+      document.getElementById('priceInput').value = getPlanMonthlyPrice(plan);
+      setSelectedMonths(getPlanBaseMonths(plan));
+    }
+
+    function setSelectedMonths(m) {
+      state.selectedMonths = m;
+      document.querySelectorAll('#monthsPills .month-btn').forEach(btn => {
+        btn.classList.toggle('active', Number(btn.dataset.months) === m);
+      });
+      updatePricePreview();
+      updateNextDatePreview();
+    }
+
+    function updatePricePreview() {
+      const monthly = Number(document.getElementById('priceInput').value) || 0;
+      const total = getTotalPrice();
+      document.getElementById('heroPricePill').textContent = state.selectedMonths === 1
+        ? `${fmtMoney(monthly)} / мес`
+        : `${fmtMoney(monthly)} / мес · Итого: ${fmtMoney(total)}`;
+      document.getElementById('totalPayPreview').textContent = fmtMoney(total);
+    }
+
+    function updateNextDatePreview() {
+      const startStr = document.getElementById('startDateInput').value;
+      const preview = document.getElementById('nextDatePreview');
+      if (!startStr || startStr.length < 10) { preview.textContent = '—'; return; }
+
+      const parts = startStr.split('-').map(Number);
+      if (parts.length !== 3 || parts.some(isNaN) || parts[0] < 1970 || parts[0] > 2200) {
+        preview.textContent = '—'; return;
+      }
+
+      const startDt = new Date(parts[0], parts[1] - 1, parts[2]);
+      if (isNaN(startDt.getTime())) { preview.textContent = '—'; return; }
+
+      const nextDt = addCalendarMonths(startDt, state.selectedMonths);
+      const y = nextDt.getFullYear();
+      const m = String(nextDt.getMonth() + 1).padStart(2, '0');
+      const d = String(nextDt.getDate()).padStart(2, '0');
+
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const diffDays = Math.round((nextDt - today) / 86400000);
+
+      let suffix;
+      if (diffDays > 0) suffix = `через ${fmtNum(diffDays)} дн.`;
+      else if (diffDays === 0) suffix = 'сегодня!';
+      else suffix = `просрочено на ${fmtNum(Math.abs(diffDays))} дн.`;
+
+      preview.textContent = `${d}.${m}.${y} (${suffix})`;
+    }
+
+    function renderSubscriptions() {
+      const grid = document.getElementById('subsGrid');
+      const q = state.searchQuery.trim().toLowerCase();
+
+      let filtered = state.subscriptions.filter(s => {
+        if (state.activeFilter === 'urgent' && s.days_left > 3) return false;
+        if (state.activeFilter === 'hiked' && !s.price_hiked) return false;
+        if (q && !`${s.service_name} ${s.plan_name} ${s.icon_name === 'yandex' ? 'яндекс плюс' : ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      if (state.sortBy === 'price_desc') filtered = [...filtered].sort((a, b) => (b.user_price / b.months) - (a.user_price / a.months));
+      else if (state.sortBy === 'price_asc') filtered = [...filtered].sort((a, b) => (a.user_price / a.months) - (b.user_price / b.months));
+      else filtered = [...filtered].sort((a, b) => a.days_left - b.days_left);
+
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="empty-state"><h3>${state.subscriptions.length ? 'По фильтру ничего не найдено' : 'Список подписок пока пуст'}</h3><p>${state.subscriptions.length ? 'Попробуй сбросить поиск или выбрать вкладку «Все».' : 'Выбери сервис в конструкторе выше и добавь первую подписку.'}</p></div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(s => {
+        const brand = getBrand(s.icon_name, s.service_name, true);
+        const displayTitle = s.icon_name === 'yandex' ? 'Яндекс Плюс' : s.service_name;
+        let pillClass = 'ok', daysText = `Через ${fmtNum(s.days_left)} ${pluralDays(s.days_left)}`;
+        if (s.days_left < 0) { pillClass = 'overdue'; daysText = `Просрочено на ${fmtNum(Math.abs(s.days_left))} ${pluralDays(s.days_left)}`; }
+        else if (s.days_left === 0) { pillClass = 'soon'; daysText = 'Списание сегодня!'; }
+        else if (s.days_left <= 3) { pillClass = 'soon'; }
+
+        const perMonthHtml = s.months > 1 ? `<div class="sub-price-per">за ${s.months} мес · ${fmtMoney(s.user_price / s.months)} / мес</div>` : `<div class="sub-price-per">ежемесячно</div>`;
+        const hikeHtml = s.price_hiked ? `<div class="hike-box"><div class="hike-info"><strong>Тариф подорожал на +${fmtMoney(s.diff)}</strong><span>Было ${fmtMoney(s.user_price)} → стало ${fmtMoney(s.new_price)}</span></div><button type="button" class="btn-accept" data-action="accept" data-id="${s.id}" data-price="${s.new_price}">Принять цену</button></div>` : '';
+
+        return `
+          <article class="sub-card ${s.price_hiked ? 'hiked' : (s.days_left <= 3 ? 'urgent' : '')}">
+            <div class="sub-top">
+              <div class="sub-identity">
+                <div class="sub-logo">${brand.svg}</div>
+                <div style="min-width:0;"><div class="sub-title" title="${escapeHtml(displayTitle)}">${escapeHtml(displayTitle)}</div><div class="sub-plan">${escapeHtml(s.plan_name)}</div></div>
+              </div>
+              <button type="button" class="btn-delete" title="Удалить подписку" data-action="delete" data-id="${s.id}">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+              </button>
+            </div>
+            <div class="sub-middle">
+              <div><div class="sub-price-main">${fmtMoney(s.user_price)}</div>${perMonthHtml}</div>
+              <div class="days-badge"><span class="days-pill ${pillClass}">${daysText}</span><span class="days-date">до ${formatDateRu(s.next_payment)}</span></div>
+            </div>
+            ${hikeHtml}
+          </article>`;
+      }).join('');
+    }
+
+    document.getElementById('subsGrid').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn || btn.disabled) return;
+      const subId = Number(btn.dataset.id);
+      btn.disabled = true;
+      try {
+        if (btn.dataset.action === 'delete') {
+          const res = await fetch(`/api/subscriptions/${subId}`, { method: 'DELETE' });
+          if (!res.ok) throw new Error();
+          showToast('Подписка удалена');
+        } else {
+          const newPrice = Number(btn.dataset.price);
+          const res = await fetch(`/api/subscriptions/${subId}/accept-price`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ new_price: newPrice })
+          });
+          if (!res.ok) throw new Error();
+          showToast(`Новая цена ${fmtMoney(newPrice)} принята`);
+        }
+        await loadDashboard(false);
+      } catch {
+        showToast('Ошибка при выполнении запроса', 'danger');
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('subForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnSubmit');
+      const isCustom = state.selectedKey === 'custom' || !state.selectedPlan;
+      const startDate = document.getElementById('startDateInput').value;
+      const totalPrice = getTotalPrice();
+
+      if (!startDate) { showToast('Выберите дату подключения', 'danger'); return; }
+      if (!totalPrice || totalPrice <= 0) { showToast('Укажите корректную цену', 'danger'); return; }
+
+      let payload;
+      if (isCustom) {
+        const serviceName = document.getElementById('customServiceInput').value.trim();
+        if (!serviceName) { showToast('Введите название своего сервиса', 'danger'); return; }
+        payload = {
+          service_name: serviceName,
+          plan_name: document.getElementById('customPlanInput').value.trim() || 'Свой тариф',
+          price: totalPrice, months: state.selectedMonths, start_date: startDate, icon_name: 'custom'
+        };
+      } else {
+        payload = {
+          service_name: state.selectedPlan.service_name,
+          plan_name: state.selectedPlan.plan_name,
+          price: totalPrice, months: state.selectedMonths, start_date: startDate, icon_name: state.selectedPlan.icon_name
+        };
+      }
+
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/subscriptions', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error();
+        if (isCustom) {
+          document.getElementById('customServiceInput').value = '';
+          document.getElementById('customPlanInput').value = '';
+          document.getElementById('priceInput').value = '';
+          setSelectedMonths(1);
+        }
+        showToast('Подписка успешно добавлена в базу');
+        await loadDashboard(false);
+      } catch {
+        showToast('Не удалось добавить подписку', 'danger');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btnCheckPrices').addEventListener('click', async () => {
+      const btn = document.getElementById('btnCheckPrices');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/check-prices', { method: 'POST' });
+        if (!res.ok) throw new Error();
+        const info = await res.json();
+        if (info.usd_kzt) {
+          document.getElementById('rateText').textContent = `1 USD = ${info.usd_kzt} ₸`;
+          document.getElementById('ratePill').classList.add('visible');
+        }
+        await loadDashboard(true);
+        const rateNote = info.usd_kzt ? `Курс 1$ = ${info.usd_kzt} ₸. ` : '';
+        showToast(state.stats.hiked_count > 0 ? `${rateNote}Обнаружено подорожание у ${state.stats.hiked_count} подписок!` : `${rateNote}Все тарифы обновлены. Подорожаний нет.`, state.stats.hiked_count > 0 ? 'danger' : 'info');
+      } catch {
+        showToast('Не удалось проверить цены', 'danger');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('btnRefresh').addEventListener('click', async () => {
+      const icon = document.getElementById('refreshIcon');
+      icon.classList.add('spin');
+      try { await loadDashboard(false); showToast('Данные обновлены'); }
+      finally { setTimeout(() => icon.classList.remove('spin'), 300); }
+    });
+
+    document.getElementById('quickPresets').addEventListener('click', (e) => {
+      const chip = e.target.closest('.preset-chip');
+      if (!chip) return;
+      document.getElementById('customServiceInput').value = chip.dataset.service;
+      document.getElementById('customPlanInput').value = chip.dataset.plan;
+      document.getElementById('priceInput').value = chip.dataset.price;
+      setSelectedMonths(1);
+      renderConfigurator();
+    });
+
+    document.querySelectorAll('#monthsPills .month-btn').forEach(btn => {
+      btn.addEventListener('click', () => setSelectedMonths(Number(btn.dataset.months)));
+    });
+    document.getElementById('priceInput').addEventListener('input', updatePricePreview);
+    document.getElementById('startDateInput').addEventListener('input', updateNextDatePreview);
+    document.getElementById('startDateInput').addEventListener('change', updateNextDatePreview);
+    document.getElementById('customServiceInput').addEventListener('input', (e) => {
+      if (state.selectedKey === 'custom') {
+        const val = e.target.value.trim(), color = getCustomAccentColor(val);
+        document.getElementById('heroTitle').textContent = val || 'Свой сервис';
+        document.getElementById('heroGlow').style.background = color;
+        document.getElementById('heroLogoBox').innerHTML = val ? makeMonogramSvg(val, color) : BRANDS.custom.svg;
+      }
+    });
+    document.querySelectorAll('#filterTabs .filter-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        state.activeFilter = tab.dataset.filter;
+        document.querySelectorAll('#filterTabs .filter-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        renderSubscriptions();
+      });
+    });
+    document.getElementById('sortSelect').addEventListener('change', (e) => { state.sortBy = e.target.value; renderSubscriptions(); });
+    document.getElementById('searchInput').addEventListener('input', (e) => { state.searchQuery = e.target.value; renderSubscriptions(); });
+    document.getElementById('searchInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.target.value = ''; state.searchQuery = ''; renderSubscriptions(); }
+    });
+
+    // Начальная отрисовка и старт
+    document.getElementById('heroGlow').style.background = BRANDS.yandex.color;
+    document.getElementById('heroLogoBox').innerHTML = uniqueSvg(BRANDS.yandex.svg);
+    document.getElementById('startDateInput').value = getTodayIso();
+    updatePricePreview();
+    updateNextDatePreview();
+    loadDashboard(true);
+  </script>
+</body>
+</html>
