@@ -38,6 +38,8 @@ body {
 }
 .brand-text p { font-size: 13px; color: var(--text-muted); }
 .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.header-divider { width: 1px; height: 28px; background: rgba(255, 255, 255, 0.1); margin: 0 2px; }
+.auth-box { display: flex; align-items: center; gap: 8px; }
 
 .rate-pill {
   display: none; align-items: center; gap: 7px; padding: 8px 13px; border-radius: 999px;
@@ -58,6 +60,20 @@ body {
 .btn-yellow:hover:not(:disabled) { background: linear-gradient(135deg, var(--yellow-bright) 0%, var(--yellow) 100%); box-shadow: 0 8px 30px rgba(250, 204, 21, 0.38); transform: translateY(-1px); }
 .btn-ghost { background: var(--bg-card); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.1); }
 .btn-ghost:hover:not(:disabled) { border-color: var(--border-strong); color: var(--yellow); }
+.btn-outline-yellow { background: var(--yellow-dim); color: var(--yellow); border: 1px solid rgba(250, 204, 21, 0.4); }
+.btn-outline-yellow:hover:not(:disabled) { background: rgba(250, 204, 21, 0.2); border-color: var(--yellow); }
+
+.user-chip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 7px;
+  border-radius: var(--radius-sm); background: var(--bg-card); border: 1px solid var(--border);
+  font-size: 13px; font-weight: 700; color: var(--text);
+}
+.user-avatar {
+  width: 26px; height: 26px; border-radius: 8px; background: var(--yellow); color: #09090b;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 900; text-transform: uppercase;
+}
+
 .spin { animation: spin 0.75s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -240,6 +256,42 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1) sepia(
 .empty-state h3 { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
 .empty-state p { font-size: 14px; color: var(--text-muted); }
 
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(6px);
+  display: none; align-items: center; justify-content: center; padding: 20px; z-index: 2000;
+}
+.modal-overlay.open { display: flex; }
+.modal-box {
+  width: 100%; max-width: 400px; background: var(--bg-elevated);
+  border: 1px solid var(--border-strong); border-radius: 22px; padding: 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7); position: relative;
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+.modal-head h3 { font-size: 19px; font-weight: 800; }
+.modal-close {
+  width: 34px; height: 34px; border-radius: 10px; background: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.1); color: var(--text-muted);
+  font-size: 20px; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.modal-close:hover { color: var(--text); border-color: var(--border-strong); }
+.auth-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 4px; margin-bottom: 18px;
+}
+.auth-tab {
+  border: none; background: transparent; color: var(--text-muted); font-family: inherit;
+  font-size: 13px; font-weight: 700; padding: 9px 10px; border-radius: 9px; cursor: pointer; transition: all 0.2s ease;
+}
+.auth-tab.active { background: var(--yellow); color: #09090b; }
+.auth-form { display: flex; flex-direction: column; gap: 14px; }
+.auth-error {
+  display: none; background: var(--danger-bg); border: 1px solid rgba(239, 68, 68, 0.4);
+  color: #fca5a5; border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 600;
+}
+.auth-error.visible { display: block; }
+.auth-hint { margin-top: 14px; font-size: 12px; color: var(--text-soft); text-align: center; }
+.auth-hint code { color: var(--yellow); background: var(--yellow-dim); padding: 1px 6px; border-radius: 6px; }
+
 .toast-container { position: fixed; bottom: 24px; right: 24px; display: flex; flex-direction: column; gap: 10px; z-index: 1000; max-width: calc(100vw - 48px); }
 .toast {
   background: #141418; border: 1px solid var(--yellow); color: var(--text); padding: 13px 18px;
@@ -256,4 +308,5 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1) sepia(
 @media (max-width: 540px) {
   .stats-grid, .subs-grid, .inputs-row-2 { grid-template-columns: 1fr; }
   .search-input, .sort-select { width: 100%; }
+  .header-divider { display: none; }
 }

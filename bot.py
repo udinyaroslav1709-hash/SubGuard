@@ -1,7 +1,10 @@
+from datetime import datetime
 import json
 import time
 import urllib.request
-from app import analytics, config, database as db
+from app import analytics, config, database as db, prices
+
+states = {}
 
 
 def tg_request(method, payload=None):
@@ -13,84 +16,224 @@ def tg_request(method, payload=None):
         return json.loads(resp.read().decode("utf-8"))
 
 
-def send_message(chat_id, text, with_button=False):
+def kb(rows):
+    return {"keyboard": rows, "resize_keyboard": True, "is_persistent": True}
+
+
+def main_kb(logged_in):
+    if not logged_in:
+        rows = [[{"text": "Войти"}]]
+    else:
+        rows = [
+            [{"text": "Добавить подписку"}, {"text": "Мои подписки"}],
+            [{"text": "Срочные подписки"}, {"text": "Статистика"}],
+            [{"text": "Выйти"}]
+        ]
+    if config.WEBAPP_URL.startswith("https://"):
+        rows.append([{"text": "Открыть SubGuard", "web_app": {"url": config.WEBAPP_URL}}])
+    return kb(rows)
+
+
+def send(chat_id, text, keyboard=None):
     payload = {"chat_id": chat_id, "text": text}
-    if with_button and config.WEBAPP_URL.startswith("https://"):
-        payload["reply_markup"] = {
-            "inline_keyboard": [
-                [{"text": "Открыть SubGuard", "web_app": {"url": config.WEBAPP_URL}}]
-            ]
-        }
+    if keyboard:
+        payload["reply_markup"] = keyboard
     tg_request("sendMessage", payload)
 
 
-def handle_message(chat_id, text):
-    cmd = text.strip().split()[0].lower()
+def handle_add(chat_id, text, user, catalog):
+    st = states[chat_id]
+    step = st["step"]
 
-    if cmd == "/start":
-        msg = (
-            "SubGuard — учёт подписок.\n\n"
-            "/subs — все подписки\n"
-            "/urgent — срочные (<= 3 дней)\n"
-            "/stats — статистика"
-        )
-        send_message(chat_id, msg, with_button=True)
+    if text == "Отмена":
+        del states[chat_id]
+        send(chat_id, "Отменено.", main_kb(True))
         return
+
+    if step == "service":
+        if text == "Свой сервис":
+            st["step"] = "custom_service"
+            send(chat_id, "Напиши название сервиса:", kb([[{"text": "Отмена"}]]))
+            return
+
+        plans = [c for c in catalog if c["icon_name"] != "custom_price" and c["service_name"].lower() == text.lower()]
+        if plans:
+            st["service_name"] = plans[0]["service_name"]
+            st["icon_name"] = plans[0]["icon_name"]
+            st["step"] = "plan"
+            lines = [f"Тарифы ({st['service_name']}):"] + [f"- {p['plan_name']} ({int(p['current_price'])} тг)" for p in plans]
+            rows = [[{"text": p["plan_name"]}] for p in plans] + [[{"text": "Отмена"}]]
+            send(chat_id, "\n".join(lines), kb(rows))
+        else:
+            st["service_name"] = text
+            st["icon_name"] = "custom"
+            st["step"] = "plan"
+            send(chat_id, "Напиши тариф или нажми Свой тариф:", kb([[{"text": "Свой тариф"}], [{"text": "Отмена"}]]))
+        return
+
+    if step == "custom_service":
+        st["service_name"] = text
+        st["icon_name"] = "custom"
+        st["step"] = "plan"
+        send(chat_id, "Напиши тариф или нажми Свой тариф:", kb([[{"text": "Свой тариф"}], [{"text": "Отмена"}]]))
+        return
+
+    if step == "plan":
+        st["plan_name"] = text
+        st["cat_price"] = None
+        for c in catalog:
+            if c["icon_name"] != "custom_price" and c["service_name"] == st["service_name"] and c["plan_name"].lower() == text.lower():
+                st["plan_name"] = c["plan_name"]
+                st["cat_price"] = float(c["current_price"])
+                break
+        st["step"] = "months"
+        send(chat_id, "На сколько месяцев?", kb([[{"text": "1"}, {"text": "3"}, {"text": "6"}, {"text": "12"}], [{"text": "Отмена"}]]))
+        return
+
+    if step == "months":
+        if not text.isdigit() or int(text) < 1:
+            send(chat_id, "Введи число месяцев (1, 3, 6 или 12).")
+            return
+        st["months"] = int(text)
+        st["step"] = "price"
+        if st["cat_price"] is not None:
+            suggested = int(round((st["cat_price"] / prices.get_plan_months(st["plan_name"])) * st["months"]))
+            send(chat_id, f"Сумма за {st['months']} мес. (тг):", kb([[{"text": str(suggested)}], [{"text": "Отмена"}]]))
+        else:
+            send(chat_id, f"Введи сумму за {st['months']} мес. (тг):", kb([[{"text": "Отмена"}]]))
+        return
+
+    if step == "price":
+        try:
+            price = float(text.replace(",", "."))
+        except ValueError:
+            price = 0
+        if price <= 0:
+            send(chat_id, "Введи цену больше 0.")
+            return
+        st["price"] = price
+        st["step"] = "date"
+        send(chat_id, "Дата подключения (Сегодня или ДД.ММ.ГГГГ):", kb([[{"text": "Сегодня"}], [{"text": "Отмена"}]]))
+        return
+
+    if step == "date":
+        if text.lower() == "сегодня":
+            start_date = datetime.now().strftime("%Y-%m-%d")
+        else:
+            start_date = None
+            for fmt in ("%d.%m.%Y", "%Y-%m-%d"):
+                try:
+                    start_date = datetime.strptime(text, fmt).strftime("%Y-%m-%d")
+                    break
+                except ValueError:
+                    pass
+        if not start_date:
+            send(chat_id, "Неверная дата. Нажми Сегодня или ДД.ММ.ГГГГ")
+            return
+
+        db.add_subscription(user["id"], st["service_name"], st["plan_name"], st["price"], st["months"], start_date, st["icon_name"])
+        del states[chat_id]
+        send(chat_id, f"Добавлено: {st['service_name']} ({st['plan_name']}) - {st['price']} тг", main_kb(True))
+
+
+def handle_message(chat_id, text):
+    clean = text.strip()
+    if not clean:
+        return
+    parts = clean.split()
+    cmd = parts[0].lower()
 
     try:
-        _, subs = db.get_all_data()
+        if cmd == "/login":
+            states.pop(chat_id, None)
+            if len(parts) != 3:
+                send(chat_id, "Формат: /login логин пароль", main_kb(False))
+                return
+            user = db.login_user(parts[1], parts[2])
+            if not user:
+                send(chat_id, "Неверный логин или пароль.", main_kb(False))
+                return
+            db.link_telegram(user["id"], chat_id)
+            send(chat_id, f"Вы вошли как {user['username']}.", main_kb(True))
+            return
+
+        if cmd == "/logout" or clean == "Выйти":
+            states.pop(chat_id, None)
+            db.unlink_telegram(chat_id)
+            send(chat_id, "Вы вышли из аккаунта.", main_kb(False))
+            return
+
+        if clean == "Войти":
+            send(chat_id, "Введи: /login логин пароль", main_kb(False))
+            return
+
+        user = db.get_user_by_tg(chat_id)
+        if cmd == "/start":
+            states.pop(chat_id, None)
+            msg = f"SubGuard - аккаунт {user['username']}." if user else "SubGuard.\nВойди: /login логин пароль"
+            send(chat_id, msg, main_kb(bool(user)))
+            return
+
+        if not user:
+            send(chat_id, "Сначала войди: /login логин пароль", main_kb(False))
+            return
+
+        catalog, subs = db.get_all_data(user["id"])
+        if chat_id in states:
+            handle_add(chat_id, clean, user, catalog)
+            return
     except Exception as e:
-        send_message(chat_id, f"Ошибка сервера БД: {e}")
+        send(chat_id, f"Ошибка БД: {e}")
         return
 
-    if cmd == "/subs":
-        if not subs:
-            send_message(chat_id, "Подписок пока нет.", with_button=True)
-            return
-        lines = [
-            f"- {s['service_name']} ({s['plan_name']}): {s['user_price']} тг, через {s['days_left']} дн."
-            for s in subs
-        ]
-        send_message(chat_id, "\n".join(lines), with_button=True)
+    if clean == "Добавить подписку":
+        services = list(dict.fromkeys(c["service_name"] for c in catalog if c["icon_name"] != "custom_price"))
+        rows = [[{"text": s} for s in services[i:i + 2]] for i in range(0, len(services), 2)]
+        rows.append([{"text": "Свой сервис"}, {"text": "Отмена"}])
+        states[chat_id] = {"step": "service"}
+        send(chat_id, "Выбери сервис или напиши свой:", kb(rows))
 
-    elif cmd == "/urgent":
+    elif clean == "Мои подписки":
+        if not subs:
+            send(chat_id, "Подписок пока нет.", main_kb(True))
+            return
+        lines = [f"- {s['service_name']} ({s['plan_name']}): {s['user_price']} тг, через {s['days_left']} дн." for s in subs]
+        send(chat_id, "\n".join(lines), main_kb(True))
+
+    elif clean == "Срочные подписки":
         urgent = [s for s in subs if s["days_left"] <= 3]
         if not urgent:
-            send_message(chat_id, "Срочных оплат в ближайшие 3 дня нет.")
+            send(chat_id, "Срочных оплат в ближайшие 3 дня нет.", main_kb(True))
             return
-        lines = [
-            f"- {s['service_name']}: {s['user_price']} тг ({s['next_payment']})"
-            for s in urgent
-        ]
-        send_message(chat_id, "\n".join(lines), with_button=True)
+        lines = [f"- {s['service_name']}: {s['user_price']} тг ({s['next_payment']})" for s in urgent]
+        send(chat_id, "\n".join(lines), main_kb(True))
 
-    elif cmd == "/stats":
-        stats = analytics.calculate_stats(subs)
-        msg = (
-            f"В месяц: {stats['monthly_total']} тг\n"
-            f"В год: {stats['yearly_total']} тг\n"
-            f"Срочных: {stats['urgent_count']}\n"
-            f"Подорожали: {stats['hiked_count']}"
-        )
-        send_message(chat_id, msg, with_button=True)
+    elif clean == "Статистика":
+        st = analytics.calculate_stats(subs)
+        send(chat_id, f"Аккаунт: {user['username']}\nВ месяц: {st['monthly_total']} тг\nВ год: {st['yearly_total']} тг\nСрочных: {st['urgent_count']}\nПодорожали: {st['hiked_count']}", main_kb(True))
 
     else:
-        send_message(chat_id, "Неизвестная команда. Нажми /start")
+        send(chat_id, "Выбери действие кнопками ниже:", main_kb(True))
 
 
 def main():
-    if config.BOT_TOKEN == "ВСТАВЬ_ТОКЕН_БОТА":
-        print("Укажи BOT_TOKEN в .env или в app/config.py")
+    if not config.BOT_TOKEN:
+        print("Не указан BOT_TOKEN в .env")
         return
+
+    try:
+        tg_request("deleteMyCommands")
+    except Exception:
+        pass
 
     print("Бот запущен...")
     offset = 0
     while True:
         try:
             res = tg_request("getUpdates", {"offset": offset, "timeout": 20})
-            for update in res.get("result", []):
-                offset = update["update_id"] + 1
-                msg = update.get("message")
+            for upd in res.get("result", []):
+                offset = upd["update_id"] + 1
+                msg = upd.get("message")
                 if msg and "text" in msg:
                     handle_message(msg["chat"]["id"], msg["text"])
         except Exception as e:

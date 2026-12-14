@@ -14,7 +14,7 @@ USD_PLANS = [
     ("iCloud+", "50 ГБ", 1.49),
     ("iCloud+", "200 ГБ", 3.99),
     ("Faceit", "Plus", 6.99),
-    ("Faceit", "Premium", 10.99),ирнт
+    ("Faceit", "Premium", 10.99),
 ]
 
 EXTRA_SERVICES = {
@@ -68,7 +68,7 @@ def search_price_online(query, min_price, max_price, fallback_price):
         raw_html = response.read().decode("utf-8", errors="ignore")
 
         clean_text = html.unescape(re.sub(r"<[^>]+>", " ", raw_html))
-        matches = re.findall(r"(\d[\d\s]{2,6})\s*(?:₸|тенге|тг)", clean_text, flags=re.IGNORECASE)
+        matches = re.findall(r"(\d[\d\s]{2,6})\s*(?:₸|тенге|тг\b)", clean_text, flags=re.IGNORECASE)
 
         found = []
         for m in matches:

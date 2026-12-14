@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SubGuard — Трекер подписок</title>
+  <title>SubGuard - Трекер подписок</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/style.css?v=2">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
@@ -39,6 +39,8 @@
           </svg>
           Проверить цены
         </button>
+        <span class="header-divider"></span>
+        <div class="auth-box" id="authBox"></div>
       </div>
     </header>
 
@@ -171,6 +173,37 @@
     <section class="subs-grid" id="subsGrid"></section>
   </div>
 
+  <div class="modal-overlay" id="authModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="authModalTitle">Вход в аккаунт</h3>
+        <button type="button" class="modal-close" id="btnCloseAuth">&times;</button>
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" data-mode="login">Войти</button>
+        <button type="button" class="auth-tab" data-mode="register">Создать аккаунт</button>
+      </div>
+
+      <form class="auth-form" id="authForm">
+        <div>
+          <label class="field-label" for="authUsername">Логин</label>
+          <input type="text" id="authUsername" class="input-control" minlength="3" maxlength="50" required autocomplete="username" placeholder="Придумайте или введите логин" />
+        </div>
+        <div>
+          <label class="field-label" for="authPassword">Пароль</label>
+          <input type="password" id="authPassword" class="input-control" minlength="4" maxlength="100" required autocomplete="current-password" placeholder="Минимум 4 символа" />
+        </div>
+        <div class="auth-error" id="authError"></div>
+        <button type="submit" class="btn btn-yellow" id="authSubmitBtn" style="width: 100%;">Войти</button>
+      </form>
+
+      <div class="auth-hint">
+        Для синхронизации с Telegram напишите боту <code>/login логин пароль</code>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer"></div>
 
   <script>
@@ -216,6 +249,8 @@
 
     const CUSTOM_PALETTE = ['#10B981', '#8B5CF6', '#F97316', '#06B6D4', '#EC4899', '#3B82F6', '#84CC16', '#EAB308'];
     const state = {
+      user: null,
+      authMode: 'login',
       catalog: [], subscriptions: [],
       stats: { monthly_total: 0, yearly_total: 0, urgent_count: 0, hiked_count: 0 },
       selectedKey: null, selectedPlan: null, selectedMonths: 1,
@@ -263,7 +298,6 @@
       return baseMonths === 1 ? basePrice : Math.round((basePrice / baseMonths) * 100) / 100;
     }
 
-    // Умножение месячной цены на количество месяцев (без деления!)
     function getTotalPrice() {
       const monthly = Number(document.getElementById('priceInput').value) || 0;
       if (state.selectedPlan) {
@@ -276,7 +310,6 @@
       return Math.round(monthly * state.selectedMonths * 100) / 100;
     }
 
-    // Точное прибавление календарных месяцев (17.12.2067 + 1 мес -> 17.01.2068)
     function addCalendarMonths(baseDate, months) {
       const target = new Date(baseDate.getFullYear(), baseDate.getMonth() + months, 1);
       const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
@@ -311,6 +344,102 @@
       setTimeout(() => { el.style.opacity = '0'; el.style.transform = 'translateY(10px)'; el.style.transition = 'all 0.25s ease'; setTimeout(() => el.remove(), 250); }, 3600);
     }
 
+    function renderAuthBox() {
+      const box = document.getElementById('authBox');
+      if (state.user) {
+        const letter = escapeHtml(state.user.slice(0, 1).toUpperCase());
+        box.innerHTML = `
+          <div class="user-chip">
+            <span class="user-avatar">${letter}</span>
+            <span>${escapeHtml(state.user)}</span>
+          </div>
+          <button type="button" class="btn btn-ghost" id="btnLogout">Выйти</button>
+        `;
+        document.getElementById('btnLogout').addEventListener('click', logoutUser);
+      } else {
+        box.innerHTML = `
+          <button type="button" class="btn btn-ghost" id="btnOpenLogin">Войти</button>
+          <button type="button" class="btn btn-outline-yellow" id="btnOpenRegister">Создать аккаунт</button>
+        `;
+        document.getElementById('btnOpenLogin').addEventListener('click', () => openAuthModal('login'));
+        document.getElementById('btnOpenRegister').addEventListener('click', () => openAuthModal('register'));
+      }
+    }
+
+    function setAuthMode(mode) {
+      state.authMode = mode;
+      document.querySelectorAll('.auth-tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.mode === mode);
+      });
+      const isReg = mode === 'register';
+      document.getElementById('authModalTitle').textContent = isReg ? 'Создать аккаунт' : 'Вход в аккаунт';
+      document.getElementById('authSubmitBtn').textContent = isReg ? 'Создать аккаунт' : 'Войти';
+      document.getElementById('authPassword').autocomplete = isReg ? 'new-password' : 'current-password';
+      hideAuthError();
+    }
+
+    function openAuthModal(mode = 'login') {
+      setAuthMode(mode);
+      document.getElementById('authModal').classList.add('open');
+      setTimeout(() => document.getElementById('authUsername').focus(), 50);
+    }
+
+    function closeAuthModal() {
+      document.getElementById('authModal').classList.remove('open');
+      document.getElementById('authForm').reset();
+      hideAuthError();
+    }
+
+    function showAuthError(msg) {
+      const el = document.getElementById('authError');
+      el.textContent = msg;
+      el.classList.add('visible');
+    }
+
+    function hideAuthError() {
+      const el = document.getElementById('authError');
+      el.textContent = '';
+      el.classList.remove('visible');
+    }
+
+    function resetToLoggedOut() {
+      state.user = null;
+      state.subscriptions = [];
+      state.stats = { monthly_total: 0, yearly_total: 0, urgent_count: 0, hiked_count: 0 };
+      renderAuthBox();
+      renderStats();
+      renderFilterCounts();
+      renderBreakdown();
+      renderServiceDock();
+      renderConfigurator();
+      renderSubscriptions();
+    }
+
+    async function logoutUser() {
+      try {
+        await fetch('/api/logout', { method: 'POST' });
+      } finally {
+        resetToLoggedOut();
+        showToast('Вы вышли из аккаунта');
+      }
+    }
+
+    async function checkAuthAndInit() {
+      try {
+        const res = await fetch('/api/me');
+        const data = await res.json();
+        if (data.authenticated) {
+          state.user = data.username;
+          renderAuthBox();
+          await loadDashboard(true);
+        } else {
+          resetToLoggedOut();
+        }
+      } catch {
+        resetToLoggedOut();
+      }
+    }
+
     function getGroupedCatalog() {
       const map = new Map();
       for (const item of state.catalog) {
@@ -325,12 +454,17 @@
     async function loadDashboard(syncSelectedPrice = false) {
       try {
         const res = await fetch('/api/dashboard');
+        if (res.status === 401) {
+          resetToLoggedOut();
+          return;
+        }
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
           throw new Error(errData.detail || 'Не удалось загрузить данные с сервера');
         }
         const data = await res.json();
 
+        state.user = data.username || state.user;
         state.catalog = data.catalog || [];
         state.subscriptions = data.subscriptions || [];
         state.stats = data.stats || { monthly_total: 0, yearly_total: 0, urgent_count: 0, hiked_count: 0 };
@@ -348,7 +482,7 @@
           }
         }
 
-        renderStats(); renderFilterCounts(); renderBreakdown();
+        renderAuthBox(); renderStats(); renderFilterCounts(); renderBreakdown();
         renderServiceDock(); renderConfigurator(); renderSubscriptions();
       } catch (err) {
         console.error(err);
@@ -517,6 +651,20 @@
 
     function renderSubscriptions() {
       const grid = document.getElementById('subsGrid');
+
+      if (!state.user) {
+        grid.innerHTML = `
+          <div class="empty-state">
+            <h3>Войдите в аккаунт SubGuard</h3>
+            <p style="margin-bottom: 18px;">Ваши подписки сохраняются в аккаунте и синхронизируются между ПК, телефоном и Telegram-ботом.</p>
+            <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-yellow" data-open-auth="login">Войти</button>
+              <button type="button" class="btn btn-outline-yellow" data-open-auth="register">Создать аккаунт</button>
+            </div>
+          </div>`;
+        return;
+      }
+
       const q = state.searchQuery.trim().toLowerCase();
 
       let filtered = state.subscriptions.filter(s => {
@@ -566,22 +714,77 @@
       }).join('');
     }
 
+    document.getElementById('btnCloseAuth').addEventListener('click', closeAuthModal);
+    document.getElementById('authModal').addEventListener('click', (e) => {
+      if (e.target.id === 'authModal') closeAuthModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('authModal').classList.contains('open')) {
+        closeAuthModal();
+      }
+    });
+    document.querySelectorAll('.auth-tab').forEach(tab => {
+      tab.addEventListener('click', () => setAuthMode(tab.dataset.mode));
+    });
+
+    document.getElementById('authForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAuthError();
+      const username = document.getElementById('authUsername').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const btn = document.getElementById('authSubmitBtn');
+      const isRegister = state.authMode === 'register';
+      const endpoint = isRegister ? '/api/register' : '/api/login';
+
+      btn.disabled = true;
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAuthError(data.detail || 'Ошибка авторизации');
+          return;
+        }
+        state.user = data.username;
+        closeAuthModal();
+        renderAuthBox();
+        showToast(isRegister ? `Аккаунт ${data.username} создан` : `Добро пожаловать, ${data.username}!`);
+        await loadDashboard(true);
+      } catch {
+        showAuthError('Не удалось подключиться к серверу');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     document.getElementById('subsGrid').addEventListener('click', async (e) => {
+      const openBtn = e.target.closest('button[data-open-auth]');
+      if (openBtn) {
+        openAuthModal(openBtn.dataset.openAuth);
+        return;
+      }
+
       const btn = e.target.closest('button[data-action]');
       if (!btn || btn.disabled) return;
       const subId = Number(btn.dataset.id);
       btn.disabled = true;
       try {
+        let res;
         if (btn.dataset.action === 'delete') {
-          const res = await fetch(`/api/subscriptions/${subId}`, { method: 'DELETE' });
+          res = await fetch(`/api/subscriptions/${subId}`, { method: 'DELETE' });
+          if (res.status === 401) { resetToLoggedOut(); openAuthModal('login'); return; }
           if (!res.ok) throw new Error();
           showToast('Подписка удалена');
         } else {
           const newPrice = Number(btn.dataset.price);
-          const res = await fetch(`/api/subscriptions/${subId}/accept-price`, {
+          res = await fetch(`/api/subscriptions/${subId}/accept-price`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ new_price: newPrice })
           });
+          if (res.status === 401) { resetToLoggedOut(); openAuthModal('login'); return; }
           if (!res.ok) throw new Error();
           showToast(`Новая цена ${fmtMoney(newPrice)} принята`);
         }
@@ -594,6 +797,12 @@
 
     document.getElementById('subForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!state.user) {
+        openAuthModal('login');
+        showToast('Сначала войдите в аккаунт', 'danger');
+        return;
+      }
+
       const btn = document.getElementById('btnSubmit');
       const isCustom = state.selectedKey === 'custom' || !state.selectedPlan;
       const startDate = document.getElementById('startDateInput').value;
@@ -624,6 +833,7 @@
         const res = await fetch('/api/subscriptions', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
         });
+        if (res.status === 401) { resetToLoggedOut(); openAuthModal('login'); return; }
         if (!res.ok) throw new Error();
         if (isCustom) {
           document.getElementById('customServiceInput').value = '';
@@ -641,10 +851,16 @@
     });
 
     document.getElementById('btnCheckPrices').addEventListener('click', async () => {
+      if (!state.user) {
+        openAuthModal('login');
+        showToast('Сначала войдите в аккаунт', 'danger');
+        return;
+      }
       const btn = document.getElementById('btnCheckPrices');
       btn.disabled = true;
       try {
         const res = await fetch('/api/check-prices', { method: 'POST' });
+        if (res.status === 401) { resetToLoggedOut(); openAuthModal('login'); return; }
         if (!res.ok) throw new Error();
         const info = await res.json();
         if (info.usd_kzt) {
@@ -662,6 +878,10 @@
     });
 
     document.getElementById('btnRefresh').addEventListener('click', async () => {
+      if (!state.user) {
+        openAuthModal('login');
+        return;
+      }
       const icon = document.getElementById('refreshIcon');
       icon.classList.add('spin');
       try { await loadDashboard(false); showToast('Данные обновлены'); }
@@ -706,19 +926,17 @@
       if (e.key === 'Escape') { e.target.value = ''; state.searchQuery = ''; renderSubscriptions(); }
     });
 
-    // Инициализация Telegram Mini App (если открыто в Telegram)
     if (window.Telegram?.WebApp) {
       window.Telegram.WebApp.ready();
       window.Telegram.WebApp.expand();
     }
 
-    // Начальная отрисовка и старт
     document.getElementById('heroGlow').style.background = BRANDS.yandex.color;
     document.getElementById('heroLogoBox').innerHTML = uniqueSvg(BRANDS.yandex.svg);
     document.getElementById('startDateInput').value = getTodayIso();
     updatePricePreview();
     updateNextDatePreview();
-    loadDashboard(true);
+    checkAuthAndInit();
   </script>
 </body>
 </html>
